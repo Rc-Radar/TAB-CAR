@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAR TAB · Tableau de bord Honda Jazz</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: #101725; color: #e7eefb; font: 16px system-ui, sans-serif }
+main { max-width: 1280px; margin: auto; padding: 18px }
+h1 { margin: 0 0 5px; font-size: clamp(20px, 3vw, 30px) }
+p { color: #b7c5d9; margin: 0 0 14px; line-height: 1.45 }
+#stage { width: 100%; aspect-ratio: 8 / 5; overflow: hidden; border-radius: 12px; background: #101b2c; border: 1px solid #40516b }
+#stage svg { display: block; width: 100%; height: 100% }
+#stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0 }
+svg { --bg1: #152337; --bg2: #252441; --panel: #1c2b3d; --edge: #4a6078; --fg: #eef3fb; --muted: #becbde; --gold: #ffc866; --dial: #111d2c; --button: #354c75; --icon: #3a5079 }
+svg.night { --bg1: #0c131e; --bg2: #17192b; --panel: #172131; --edge: #354257; --fg: #cbd4e4; --muted: #9eacc2; --gold: #e7ac54; --dial: #0c1621; --button: #41405b; --icon: #3c3b55 }
+.fg { fill: var(--fg) } .muted { fill: var(--muted) } .gold { fill: var(--gold) }
+.panel { fill: var(--panel); stroke: var(--edge); stroke-width: 1.5 }
+.action { cursor: pointer; outline: none }
+.action:focus-visible .focus { stroke: #fff; stroke-width: 4 }
+.controls { margin-top: 16px; border: 1px solid #34465f; background: #192437; border-radius: 12px; padding: 16px }
+.controls h2 { font-size: 19px; margin: 0 0 8px }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 20px; align-items: center }
+label { display: block; font-size: 14px; color: #c7d4e5 }
+input[type=range], select, input[type=time] { width: 100%; margin-top: 6px }
+select, input[type=time], button { background: #263750; color: #edf3fd; border: 1px solid #526782; border-radius: 8px; padding: 8px 10px; font: inherit }
+input[type=range], input[type=checkbox] { accent-color: #eab15d }
+.checks { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 14px }
+button { cursor: pointer }
+.note { font-size: 13px; margin: 10px 0 0 }
+#notice { position: fixed; inset: 0; background: #000a; display: grid; place-items: center; padding: 16px; z-index: 3 }
+#notice[hidden], [hidden] { display: none !important }
+.dialog { background: #203047; border: 1px solid #526782; border-radius: 15px; max-width: 420px; padding: 20px }
+</style>
+</head>
+<body>
+<main>
+<h1>Tableau de bord Honda Jazz</h1>
+<p>Aperçu interactif du projet CAR TAB. Les données affichées sont simulées.</p>
+<div id="stage">
+<svg id="dashboard" viewBox="0 0 1280 800" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Aperçu du tableau de bord Honda Jazz">
+<defs>
+  <linearGradient id="background" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="var(--bg1)"/><stop offset="1" stop-color="var(--bg2)"/></linearGradient>
+  <radialGradient id="bezel" cx="37%" cy="24%" r="80%"><stop stop-color="#8b9db2"/><stop offset=".35" stop-color="#394b62"/><stop offset=".7" stop-color="#1b2a3c"/><stop offset="1" stop-color="#63758b"/></radialGradient>
+  <linearGradient id="needlePaint" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff777e"/><stop offset=".45" stop-color="#fa3e52"/><stop offset="1" stop-color="#ad1730"/></linearGradient>
+  <radialGradient id="hub"><stop stop-color="#e0e9f2"/><stop offset=".38" stop-color="#879aae"/><stop offset=".65" stop-color="#26384b"/><stop offset="1" stop-color="#101b2a"/></radialGradient>
+</defs>
+<rect width="1280" height="800" fill="url(#background)"/>
+<g id="dashScreen">
+  <g class="action" data-action="back" role="button" tabindex="0" aria-label="Retour au menu">
+    <circle class="focus" cx="60" cy="57" r="32" fill="var(--panel)" stroke="var(--edge)"/>
+    <path d="M73 57H47 M47 57l15-15 M47 57l15 15" fill="none" stroke="var(--fg)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="117" y="72" class="fg" font-size="38" font-weight="700">Tableau de bord Honda Jazz</text>
+  <path d="M28 112H1252" stroke="var(--edge)" stroke-width="1.5"/>
+  <circle cx="430" cy="417" r="276" fill="#101827" opacity=".55"/>
+  <circle cx="430" cy="414" r="274" fill="url(#bezel)" stroke="var(--edge)" stroke-width="2"/>
+  <circle cx="430" cy="414" r="267" fill="var(--dial)" stroke="#172334" stroke-width="4"/>
+  <circle cx="430" cy="414" r="258" fill="none" stroke="#53657b" stroke-width="3"/>
+  <circle cx="430" cy="414" r="252" fill="none" stroke="#23334a" stroke-width="3"/>
+  <circle cx="430" cy="414" r="245" fill="var(--dial)" stroke="#ad7834" stroke-width="1.5"/>
+  <g id="graduations"></g>
+  <g id="needle" transform="translate(430 414) rotate(233.6)">
+    <path id="needleShape" fill="url(#needlePaint)" stroke="#a51d31" stroke-width="1.4" stroke-linejoin="round"/>
+    <path id="needleShine" fill="#ff8990" opacity=".65"/>
+  </g>
+  <g id="hub"><circle cx="430" cy="414" r="19" fill="#e43a4e"/><circle cx="430" cy="414" r="15" fill="url(#hub)" stroke="#19283a" stroke-width="2"/><circle cx="430" cy="414" r="5" fill="#a8b8c9"/></g>
+  <text id="speedText" x="430" y="520" text-anchor="middle" class="gold" font-size="82" font-weight="700">72</text>
+  <text x="430" y="561" text-anchor="middle" class="gold" font-size="26" font-weight="600">km/h</text>
+  <rect x="790" y="151" width="458" height="140" rx="25" class="panel"/>
+  <rect x="790" y="312" width="458" height="140" rx="25" class="panel"/>
+  <rect x="790" y="473" width="458" height="140" rx="25" class="panel"/>
+  <g fill="var(--icon)"><circle cx="841" cy="219" r="29"/><circle cx="841" cy="380" r="29"/><circle cx="841" cy="541" r="29"/></g>
+  <g fill="none" stroke="var(--gold)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="841" cy="219" r="14"/><path d="M841 208v12l8 5"/>
+    <path d="M841 366a11 11 0 0 0-11 11c0 8 11 18 11 18s11-10 11-18a11 11 0 0 0-11-11z"/><circle cx="841" cy="377" r="3"/>
+    <rect x="825" y="532" width="29" height="18" rx="3"/><path d="M855 537h4v8h-4 M841 534l-6 8h6l-2 6 8-10h-6z"/>
+  </g>
+  <g class="muted" font-size="22"><text x="891" y="197">Heure</text><text x="891" y="358">GPS</text><text x="891" y="519">Batterie tablette</text></g>
+  <g class="fg" font-size="38" font-weight="700"><text id="timeText" x="891" y="250">10:24</text><text id="gpsText" x="891" y="411">Disponible</text><text id="batteryText" x="891" y="572">86 %</text></g>
+  <g id="chargingMark"><text x="1008" y="570" class="gold" font-size="21" font-weight="650">En charge</text></g>
+  <g class="action" data-action="auto" role="button" tabindex="0" aria-label="Android Auto">
+    <rect class="focus" x="790" y="656" width="458" height="84" rx="24" fill="var(--button)" stroke="var(--edge)"/>
+    <path d="M825 700l24-14-10 24-4-10z" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round"/>
+    <text x="1020" y="711" text-anchor="middle" class="fg" font-size="29" font-weight="700">Android Auto</text>
+  </g>
+</g>
+<g id="menuScreen" hidden>
+  <text x="110" y="84" class="fg" font-size="36" font-weight="700">Open Headunit · Aperçu du menu</text>
+  <rect x="28" y="112" width="112" height="655" rx="22" class="panel"/>
+  <text x="84" y="506" text-anchor="middle" class="muted" font-size="17">Paramètres</text>
+  <g class="action" data-action="dashboard" role="button" tabindex="0" aria-label="Tableau de bord Honda Jazz">
+    <rect class="focus" x="40" y="526" width="88" height="88" rx="16" fill="var(--button)" stroke="var(--edge)"/>
+    <path d="M59 580l3-17 8-12h29l8 12 3 17v8h-9v-6H68v6h-9z M64 566h42 M69 574h7 M93 574h7" fill="none" stroke="var(--fg)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <text x="84" y="714" text-anchor="middle" class="muted" font-size="18">Quitter</text>
+  <text x="210" y="335" class="fg" font-size="36" font-weight="700">Bouton voiture</text>
+  <text x="210" y="385" class="muted" font-size="26">Touchez l’icône pour revenir au tableau de bord.</text>
+</g>
+</svg>
+<div id="notice" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+    <h2 id="noticeTitle">Android Auto</h2>
+    <p>Dans cette maquette, le bouton illustre l’accès prévu depuis Headunit. La connexion réelle reste à intégrer.</p>
+    <button id="closeNotice" type="button">Fermer</button>
+  </div>
+</div>
+</div>
+<section class="controls" aria-label="Commandes de simulation">
+<h2>Essayer la maquette</h2>
+<div class="grid">
+  <label>Vitesse simulée · <output id="speedValue">72</output> km/h<input id="speed" type="range" min="0" max="200" value="72"></label>
+  <label>Épaisseur de l’aiguille · <output id="widthValue">26</output> px<input id="needleWidth" type="range" min="14" max="36" value="26"></label>
+  <label>Mode d’affichage<select id="mode"><option value="auto">Automatique</option><option value="day">Jour</option><option value="night">Nuit</option></select></label>
+  <label>Batterie simulée · <output id="batteryValue">86</output> %<input id="battery" type="range" min="0" max="100" value="86"></label>
+  <label>Heure de test facultative<input id="testTime" type="time"></label>
+  <button id="fullscreen" type="button">Afficher en plein écran</button>
+</div>
+<div class="checks">
+  <label><input id="gps" type="checkbox" checked> GPS disponible</label>
+  <label><input id="charging" type="checkbox" checked> Tablette en charge</label>
+</div>
+<p class="note">En mode automatique, la nuit commence à 21 h et se termine à 7 h. L’heure de test permet de vérifier le changement. Cet aperçu ne commande pas la tablette et ne lance pas Android Auto.</p>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const svgNS = 'http://www.w3.org/2000/svg';
+const graduations = el('graduations');
+function svgElement(name, attrs, parent) {
+  const node = document.createElementNS(svgNS, name);
+  Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+  parent.appendChild(node);
+  return node;
+}
+function polar(radius, degrees) {
+  const radians = degrees * Math.PI / 180;
+  return [430 + radius * Math.cos(radians), 414 + radius * Math.sin(radians)];
+}
+for (let speed = 0; speed <= 200; speed += 4) {
+  const angle = 140 + speed * 1.3;
+  const major = speed % 20 === 0;
+  const medium = speed % 10 === 0;
+  const [x1, y1] = polar(235, angle);
+  const [x2, y2] = polar(major ? 214 : medium ? 220 : 226, angle);
+  svgElement('line', {x1, y1, x2, y2, stroke: 'var(--gold)', 'stroke-width': major ? 3.8 : 1.8, opacity: major ? 1 : .8}, graduations);
+  if (major) {
+    const [x, y] = polar(184, angle);
+    const label = svgElement('text', {x, y: y + 8, fill: 'var(--gold)', 'text-anchor': 'middle', 'font-size': 24, 'font-weight': 600}, graduations);
+    label.textContent = speed;
+  }
+}
+function draw() {
+  const speed = Number(el('speed').value);
+  const width = Number(el('needleWidth').value);
+  const gps = el('gps').checked;
+  el('speedValue').textContent = speed;
+  el('widthValue').textContent = width;
+  el('batteryValue').textContent = el('battery').value;
+  el('speedText').textContent = gps ? speed : '—';
+  el('gpsText').textContent = gps ? 'Disponible' : 'Indisponible';
+  el('batteryText').textContent = el('battery').value + ' %';
+  el('chargingMark').style.display = el('charging').checked ? '' : 'none';
+  el('needle').style.display = gps ? '' : 'none';
+  el('needle').setAttribute('transform', `translate(430 414) rotate(${140 + speed * 1.3})`);
+  el('needleShape').setAttribute('d', `M-30 ${-width * .34} L-30 ${width * .34} L-19 ${width * .43} L28 ${width * .5} L175 ${width * .2} L211 0 L175 ${-width * .2} L28 ${-width * .5} L-19 ${-width * .43} Z`);
+  el('needleShine').setAttribute('d', `M18 0 L28 ${-width * .37} L175 ${-width * .14} L205 0 Z`);
+  const now = new Date();
+  const test = el('testTime').value;
+  const hours = test ? Number(test.split(':')[0]) : now.getHours();
+  el('timeText').textContent = test || `${String(hours).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const mode = el('mode').value;
+  el('dashboard').classList.toggle('night', mode === 'night' || (mode === 'auto' && (hours >= 21 || hours < 7)));
+}
+function showMenu(menu) {
+  el('dashScreen').style.display = menu ? 'none' : '';
+  el('menuScreen').toggleAttribute('hidden', !menu);
+}
+function action(name) {
+  if (name === 'back') showMenu(true);
+  if (name === 'dashboard') showMenu(false);
+  if (name === 'auto') { el('notice').hidden = false; el('closeNotice').focus(); }
+}
+document.querySelectorAll('[data-action]').forEach(node => {
+  node.addEventListener('click', () => action(node.dataset.action));
+  node.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action(node.dataset.action); }
+  });
+});
+document.querySelectorAll('input, select').forEach(node => node.addEventListener('input', draw));
+el('closeNotice').addEventListener('click', () => { el('notice').hidden = true; });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') el('notice').hidden = true; });
+el('fullscreen').addEventListener('click', async () => {
+  try { if (!document.fullscreenElement) await el('stage').requestFullscreen(); else await document.exitFullscreen(); }
+  catch { el('fullscreen').textContent = 'Plein écran indisponible dans ce navigateur'; }
+});
+draw();
+setInterval(draw, 1000);
+</script>
+</body>
+</html>

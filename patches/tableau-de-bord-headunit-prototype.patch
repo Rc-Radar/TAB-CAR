@@ -1,0 +1,513 @@
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt b/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt
+index ebad0ef..c2d9125 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/HomeFragment.kt
+@@ -263,6 +263,9 @@ class HomeFragment : Fragment() {
+ 
+     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+         super.onViewCreated(view, savedInstanceState)
++        parentFragmentManager.setFragmentResultListener("honda_open_android_auto", viewLifecycleOwner) { _, _ ->
++            onWifiClicked()
++        }
+         renderHome()
+ 
+         activity?.findViewById<View>(R.id.status_notices)?.let { notices ->
+@@ -1872,6 +1875,12 @@ class HomeFragment : Fragment() {
+         appsButton.setOnClickListener { openAppDrawer() }
+         sidebarAppsButton?.setOnClickListener { openAppDrawer() }
+         exitButton.setOnClickListener { exitApp() }
++        view?.findViewById<View>(R.id.honda_dashboard_button)?.setOnClickListener {
++            val controller = findNavController()
++            if (controller.currentDestination?.id == R.id.homeFragment) {
++                controller.navigate(R.id.action_homeFragment_to_hondaDashboardFragment)
++            }
++        }
+         selfModeTile.setOnClickListener { onSelfModeClicked() }
+         usbTile.setOnClickListener { onUsbClicked() }
+         wifiTile.setOnClickListener { onWifiClicked() }
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/main/HondaDashboardFragment.kt b/app/src/main/java/com/andrerinas/openheadunit/main/HondaDashboardFragment.kt
+new file mode 100644
+index 0000000..3812d2c
+--- /dev/null
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/HondaDashboardFragment.kt
+@@ -0,0 +1,103 @@
++package com.andrerinas.openheadunit.main
++
++import android.annotation.SuppressLint
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.location.Location
++import android.location.LocationListener
++import android.location.LocationManager
++import android.os.BatteryManager
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.view.LayoutInflater
++import android.view.View
++import android.view.ViewGroup
++import androidx.fragment.app.Fragment
++import androidx.navigation.fragment.findNavController
++import com.andrerinas.openheadunit.R
++import com.andrerinas.openheadunit.location.LocationHolder
++import java.text.SimpleDateFormat
++import java.util.Calendar
++import java.util.Date
++import java.util.Locale
++import kotlin.math.roundToInt
++
++/** Full-screen Honda Jazz dashboard, shown from the home driver bar. */
++class HondaDashboardFragment : Fragment() {
++    private var panel: HondaDashboardPanel? = null
++    private var locationManager: LocationManager? = null
++    private val handler = Handler(Looper.getMainLooper())
++    private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
++
++    private val locationListener = object : LocationListener {
++        override fun onLocationChanged(location: Location) = LocationHolder.update(location)
++        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
++        override fun onProviderEnabled(provider: String) = Unit
++        override fun onProviderDisabled(provider: String) = Unit
++    }
++
++    private val refresh = object : Runnable {
++        override fun run() {
++            val context = context ?: return
++            val currentPanel = panel ?: return
++            val fix = LocationHolder.currentLocation(null, 5_000L)
++                ?: LocationHolder.currentGpsFix(context, 5_000L)
++            val speed = fix?.takeIf { it.hasSpeed() && it.speed >= 0f && it.speed.isFinite() }
++                ?.let { (it.speed * 3.6f).roundToInt() }
++            val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
++            val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
++            val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
++            val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
++            val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
++            val percent = if (level >= 0 && scale > 0) (level * 100f / scale).roundToInt() else null
++            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
++                (status == BatteryManager.BATTERY_STATUS_FULL && plugged != 0)
++            val now = Date()
++            val hour = Calendar.getInstance().apply { time = now }.get(Calendar.HOUR_OF_DAY)
++            currentPanel.update(speed, fix != null, percent, charging, clockFormat.format(now), hour >= 21 || hour < 7)
++            handler.postDelayed(this, 1_000L)
++        }
++    }
++
++    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
++        return HondaDashboardPanel(requireContext(),
++            onBack = { findNavController().popBackStack() },
++            onAndroidAuto = {
++                parentFragmentManager.setFragmentResult("honda_open_android_auto", Bundle())
++                findNavController().popBackStack()
++            }
++        ).also { panel = it }
++    }
++
++    @SuppressLint("MissingPermission")
++    override fun onResume() {
++        super.onResume()
++        locationManager = requireContext().getSystemService(Context.LOCATION_SERVICE) as? LocationManager
++        try {
++            locationManager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, locationListener)
++        } catch (_: SecurityException) {
++            // The dashboard can still show a fresh location supplied by the existing session.
++        } catch (_: IllegalArgumentException) {
++            // This device may not have a GPS provider.
++        }
++        handler.post(refresh)
++    }
++
++    override fun onPause() {
++        handler.removeCallbacks(refresh)
++        try {
++            locationManager?.removeUpdates(locationListener)
++        } catch (_: SecurityException) {
++            // Permission may have changed while the dashboard was open.
++        }
++        locationManager = null
++        super.onPause()
++    }
++
++    override fun onDestroyView() {
++        panel = null
++        super.onDestroyView()
++    }
++}
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/main/HondaDashboardPanel.kt b/app/src/main/java/com/andrerinas/openheadunit/main/HondaDashboardPanel.kt
+new file mode 100644
+index 0000000..456d5e5
+--- /dev/null
++++ b/app/src/main/java/com/andrerinas/openheadunit/main/HondaDashboardPanel.kt
+@@ -0,0 +1,277 @@
++package com.andrerinas.openheadunit.main
++
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.LinearGradient
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RadialGradient
++import android.graphics.RectF
++import android.graphics.Shader
++import android.graphics.Typeface
++import android.view.View
++import android.widget.FrameLayout
++import com.andrerinas.openheadunit.R
++import kotlin.math.cos
++import kotlin.math.min
++import kotlin.math.sin
++
++/** Draws the instrument at a fixed aspect ratio with accessible touch targets on top. */
++class HondaDashboardPanel(
++    context: Context,
++    onBack: () -> Unit,
++    onAndroidAuto: () -> Unit
++) : FrameLayout(context) {
++    private data class Palette(
++        val backgroundStart: Int, val backgroundEnd: Int, val panel: Int, val edge: Int,
++        val foreground: Int, val muted: Int, val gold: Int, val dial: Int, val button: Int, val icon: Int
++    )
++
++    private val day = Palette(
++        0xff152337.toInt(), 0xff252441.toInt(), 0xff1c2b3d.toInt(), 0xff4a6078.toInt(),
++        0xffeef3fb.toInt(), 0xffbecbde.toInt(), 0xffffc866.toInt(), 0xff111d2c.toInt(),
++        0xff354c75.toInt(), 0xff3a5079.toInt()
++    )
++    private val night = Palette(
++        0xff0c131e.toInt(), 0xff17192b.toInt(), 0xff172131.toInt(), 0xff354257.toInt(),
++        0xffcbd4e4.toInt(), 0xff9eacc2.toInt(), 0xffe7ac54.toInt(), 0xff0c1621.toInt(),
++        0xff41405b.toInt(), 0xff3c3b55.toInt()
++    )
++    private var palette = day
++    private var backgroundShader: LinearGradient? = null
++    private val bezelShader = RadialGradient(350f, 280f, 470f,
++        intArrayOf(0xff8b9db2.toInt(), 0xff394b62.toInt(), 0xff1b2a3c.toInt(), 0xff63758b.toInt()),
++        floatArrayOf(0f, .35f, .7f, 1f), Shader.TileMode.CLAMP)
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val path = Path()
++    private val regular = Typeface.create("sans-serif", Typeface.NORMAL)
++    private val bold = Typeface.create("sans-serif", Typeface.BOLD)
++    private var speed: Int? = null
++    private var gps = false
++    private var battery: Int? = null
++    private var charging = false
++    private var time = "--:--"
++
++    private val backTarget = target(R.string.honda_dashboard_back, onBack)
++    private val autoTarget = target(R.string.honda_dashboard_auto, onAndroidAuto)
++
++    init {
++        setWillNotDraw(false)
++        addView(backTarget)
++        addView(autoTarget)
++    }
++
++    private fun target(description: Int, action: () -> Unit) = View(context).apply {
++        contentDescription = context.getString(description)
++        isFocusable = true
++        setOnClickListener { action() }
++        onFocusChangeListener = View.OnFocusChangeListener { _, _ -> invalidate() }
++    }
++
++    fun update(speed: Int?, gps: Boolean, battery: Int?, charging: Boolean, time: String, isNight: Boolean) {
++        this.speed = speed
++        this.gps = gps
++        this.battery = battery
++        this.charging = charging
++        this.time = time
++        val next = if (isNight) night else day
++        if (palette !== next || backgroundShader == null) {
++            palette = next
++            backgroundShader = LinearGradient(0f, 0f, 1280f, 800f,
++                palette.backgroundStart, palette.backgroundEnd, Shader.TileMode.CLAMP)
++        }
++        invalidate()
++    }
++
++    private fun scaleFor(width: Int, height: Int) = min(width / 1280f, height / 800f)
++
++    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
++        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
++        val scale = scaleFor(measuredWidth, measuredHeight)
++        fun measureTarget(view: View, width: Int, height: Int) {
++            view.measure(MeasureSpec.makeMeasureSpec((width * scale).toInt(), MeasureSpec.EXACTLY),
++                MeasureSpec.makeMeasureSpec((height * scale).toInt(), MeasureSpec.EXACTLY))
++        }
++        measureTarget(backTarget, 64, 64)
++        measureTarget(autoTarget, 458, 84)
++    }
++
++    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
++        val scale = scaleFor(right - left, bottom - top)
++        val offsetX = ((right - left) - 1280 * scale) / 2
++        val offsetY = ((bottom - top) - 800 * scale) / 2
++        fun place(view: View, x: Int, y: Int) {
++            val l = (offsetX + x * scale).toInt()
++            val t = (offsetY + y * scale).toInt()
++            view.layout(l, t, l + view.measuredWidth, t + view.measuredHeight)
++        }
++        place(backTarget, 28, 25)
++        place(autoTarget, 790, 656)
++    }
++
++    private fun fill(color: Int) {
++        paint.shader = null
++        paint.style = Paint.Style.FILL
++        paint.color = color
++    }
++
++    private fun stroke(color: Int, width: Float) {
++        paint.shader = null
++        paint.style = Paint.Style.STROKE
++        paint.color = color
++        paint.strokeWidth = width
++        paint.strokeCap = Paint.Cap.ROUND
++        paint.strokeJoin = Paint.Join.ROUND
++    }
++
++    private fun circle(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
++        fill(color)
++        canvas.drawCircle(x, y, r, paint)
++    }
++
++    private fun box(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, radius: Float, color: Int) {
++        fill(color)
++        canvas.drawRoundRect(RectF(l, t, r, b), radius, radius, paint)
++    }
++
++    private fun text(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int,
++                     heavy: Boolean = false, centered: Boolean = false) {
++        fill(color)
++        paint.typeface = if (heavy) bold else regular
++        paint.textSize = size
++        paint.textAlign = if (centered) Paint.Align.CENTER else Paint.Align.LEFT
++        canvas.drawText(value, x, y, paint)
++    }
++
++    private fun line(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float) {
++        stroke(color, width)
++        canvas.drawLine(x1, y1, x2, y2, paint)
++    }
++
++    private fun shape(canvas: Canvas, color: Int, width: Float, vararg points: Float) {
++        path.reset()
++        path.moveTo(points[0], points[1])
++        for (i in 2 until points.size step 2) path.lineTo(points[i], points[i + 1])
++        stroke(color, width)
++        canvas.drawPath(path, paint)
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        super.onDraw(canvas)
++        canvas.drawColor(palette.backgroundStart)
++        val scale = scaleFor(width, height)
++        if (scale <= 0f) return
++        canvas.save()
++        canvas.translate((width - 1280 * scale) / 2, (height - 800 * scale) / 2)
++        canvas.scale(scale, scale)
++        fill(palette.backgroundStart)
++        paint.shader = backgroundShader ?: LinearGradient(0f, 0f, 1280f, 800f,
++            palette.backgroundStart, palette.backgroundEnd, Shader.TileMode.CLAMP)
++        canvas.drawRect(0f, 0f, 1280f, 800f, paint)
++
++        circle(canvas, 60f, 57f, 32f, palette.edge)
++        circle(canvas, 60f, 57f, 30f, palette.panel)
++        shape(canvas, palette.foreground, 3f, 73f, 57f, 47f, 57f, 62f, 42f)
++        line(canvas, 47f, 57f, 62f, 72f, palette.foreground, 3f)
++        text(canvas, context.getString(R.string.honda_dashboard_title), 117f, 72f, 38f, palette.foreground, true)
++        line(canvas, 28f, 112f, 1252f, 112f, palette.edge, 1.5f)
++        drawGauge(canvas)
++        drawInformation(canvas)
++        if (backTarget.hasFocus()) {
++            stroke(palette.foreground, 3f)
++            canvas.drawCircle(60f, 57f, 34f, paint)
++        }
++        if (autoTarget.hasFocus()) {
++            stroke(palette.foreground, 3f)
++            canvas.drawRoundRect(RectF(788f, 654f, 1250f, 742f), 25f, 25f, paint)
++        }
++        canvas.restore()
++    }
++
++    private fun drawGauge(canvas: Canvas) {
++        circle(canvas, 430f, 417f, 276f, 0xff101827.toInt())
++        fill(0xff394b62.toInt())
++        paint.shader = bezelShader
++        canvas.drawCircle(430f, 414f, 274f, paint)
++        circle(canvas, 430f, 414f, 267f, palette.dial)
++        stroke(0xff53657b.toInt(), 3f)
++        canvas.drawCircle(430f, 414f, 258f, paint)
++        stroke(0xff23334a.toInt(), 3f)
++        canvas.drawCircle(430f, 414f, 252f, paint)
++        stroke(0xffad7834.toInt(), 1.5f)
++        canvas.drawCircle(430f, 414f, 245f, paint)
++        for (value in 0..200 step 4) {
++            val angle = Math.toRadians(140.0 + value * 1.3)
++            val dx = cos(angle).toFloat()
++            val dy = sin(angle).toFloat()
++            val major = value % 20 == 0
++            val inner = if (major) 214f else if (value % 10 == 0) 220f else 226f
++            line(canvas, 430 + dx * inner, 414 + dy * inner, 430 + dx * 235, 414 + dy * 235,
++                palette.gold, if (major) 3.8f else 1.8f)
++            if (major) text(canvas, value.toString(), 430 + dx * 184, 422 + dy * 184,
++                24f, palette.gold, true, true)
++        }
++        speed?.let { value ->
++            canvas.save()
++            canvas.translate(430f, 414f)
++            canvas.rotate(140f + value.coerceIn(0, 200) * 1.3f)
++            path.reset()
++            path.moveTo(-30f, -9f)
++            path.lineTo(-30f, 9f)
++            path.lineTo(28f, 13f)
++            path.lineTo(175f, 5f)
++            path.lineTo(211f, 0f)
++            path.lineTo(175f, -5f)
++            path.lineTo(28f, -13f)
++            path.close()
++            fill(0xfffa3e52.toInt())
++            canvas.drawPath(path, paint)
++            path.reset()
++            path.moveTo(18f, 0f)
++            path.lineTo(28f, -10f)
++            path.lineTo(175f, -4f)
++            path.lineTo(205f, 0f)
++            path.close()
++            fill(0xffff8990.toInt())
++            canvas.drawPath(path, paint)
++            canvas.restore()
++        }
++        circle(canvas, 430f, 414f, 19f, 0xffe43a4e.toInt())
++        circle(canvas, 430f, 414f, 15f, 0xff26384b.toInt())
++        circle(canvas, 430f, 414f, 9f, 0xff879aae.toInt())
++        circle(canvas, 430f, 414f, 4f, 0xffe0e9f2.toInt())
++        text(canvas, speed?.toString() ?: "—", 430f, 520f, 82f, palette.gold, true, true)
++        text(canvas, "km/h", 430f, 561f, 26f, palette.gold, true, true)
++    }
++
++    private fun drawInformation(canvas: Canvas) {
++        for (top in listOf(151f, 312f, 473f)) {
++            box(canvas, 790f, top, 1248f, top + 140, 25f, palette.edge)
++            box(canvas, 792f, top + 2, 1246f, top + 138, 23f, palette.panel)
++            circle(canvas, 841f, top + 68, 29f, palette.icon)
++        }
++        stroke(palette.gold, 2.4f)
++        canvas.drawCircle(841f, 219f, 14f, paint)
++        shape(canvas, palette.gold, 2.4f, 841f, 208f, 841f, 220f, 849f, 225f)
++        stroke(palette.gold, 2.4f)
++        canvas.drawCircle(841f, 377f, 11f, paint)
++        canvas.drawCircle(841f, 377f, 3f, paint)
++        shape(canvas, palette.gold, 2.4f, 831f, 382f, 841f, 395f, 851f, 382f)
++        stroke(palette.gold, 2.4f)
++        canvas.drawRoundRect(RectF(825f, 532f, 854f, 550f), 3f, 3f, paint)
++        shape(canvas, palette.gold, 2.4f, 855f, 537f, 859f, 537f, 859f, 545f, 855f, 545f)
++        shape(canvas, palette.gold, 2f, 843f, 534f, 836f, 542f, 842f, 542f, 840f, 548f, 847f, 539f)
++        text(canvas, context.getString(R.string.honda_dashboard_time), 891f, 197f, 22f, palette.muted)
++        text(canvas, context.getString(R.string.honda_dashboard_gps), 891f, 358f, 22f, palette.muted)
++        text(canvas, context.getString(R.string.honda_dashboard_battery), 891f, 519f, 22f, palette.muted)
++        text(canvas, time, 891f, 250f, 38f, palette.foreground, true)
++        text(canvas, context.getString(if (gps) R.string.honda_dashboard_available else R.string.honda_dashboard_unavailable),
++            891f, 411f, 38f, palette.foreground, true)
++        text(canvas, battery?.let { "$it %" } ?: "—", 891f, 572f, 38f, palette.foreground, true)
++        if (charging) text(canvas, context.getString(R.string.honda_dashboard_charging), 1008f, 570f, 21f, palette.gold, true)
++        box(canvas, 790f, 656f, 1248f, 740f, 24f, palette.button)
++        shape(canvas, palette.gold, 2.5f, 825f, 700f, 849f, 686f, 839f, 710f, 835f, 700f, 825f, 700f)
++        text(canvas, context.getString(R.string.honda_dashboard_auto), 1020f, 711f, 29f, palette.foreground, true, true)
++    }
++}
+diff --git a/app/src/main/java/com/andrerinas/openheadunit/utils/HomeUiHelper.kt b/app/src/main/java/com/andrerinas/openheadunit/utils/HomeUiHelper.kt
+index 09963d1..bdcb76d 100644
+--- a/app/src/main/java/com/andrerinas/openheadunit/utils/HomeUiHelper.kt
++++ b/app/src/main/java/com/andrerinas/openheadunit/utils/HomeUiHelper.kt
+@@ -91,7 +91,7 @@ object HomeUiHelper {
+     )
+ 
+     private val scaledTiles = listOf(
+-        R.id.usb_button, R.id.wifi_button, R.id.self_mode_button, R.id.settings_button, R.id.exit_button,
++        R.id.usb_button, R.id.wifi_button, R.id.self_mode_button, R.id.settings_button, R.id.honda_dashboard_button, R.id.exit_button,
+         R.id.sidebar_apps_button,
+         // The scroll view keeps the tiles' width, so it scales with them.
+         R.id.home_bar_scroll
+@@ -102,7 +102,7 @@ object HomeUiHelper {
+      * the icon like the others, so it stays readable at the smallest scale too.
+      */
+     private val fittedTiles = listOf(
+-        R.id.usb_button, R.id.wifi_button, R.id.self_mode_button, R.id.settings_button, R.id.exit_button,
++        R.id.usb_button, R.id.wifi_button, R.id.self_mode_button, R.id.settings_button, R.id.honda_dashboard_button, R.id.exit_button,
+         R.id.sidebar_apps_button,
+         R.id.home_bar_scroll
+     )
+@@ -243,6 +243,9 @@ object HomeUiHelper {
+         val strokePx = dp(context, 1)
+         rootView.findViewById<View>(R.id.home_driver_bar)?.background =
+             shape(palette.panel, panelRadius, palette.panelStroke, strokePx)
++        rootView.findViewById<ViewGroup>(R.id.honda_dashboard_button)?.let {
++            paintTile(it, tileBackground(context, palette), palette.text, palette.text)
++        }
+         rootView.findViewById<ViewGroup>(R.id.exit_button)?.let {
+             paintTile(it, tileBackground(context, palette), palette.textMuted, palette.textMuted)
+         }
+diff --git a/app/src/main/res/layout/fragment_home.xml b/app/src/main/res/layout/fragment_home.xml
+index eef1843..2fb76d4 100644
+--- a/app/src/main/res/layout/fragment_home.xml
++++ b/app/src/main/res/layout/fragment_home.xml
+@@ -90,6 +90,15 @@
+                         android:text="@string/settings" />
+                 </LinearLayout>
+ 
++                <LinearLayout
++                    android:id="@+id/honda_dashboard_button"
++                    style="@style/HomeTile"
++                    android:contentDescription="@string/honda_dashboard_title">
++                    <ImageView
++                        style="@style/HomeTileIcon"
++                        app:srcCompat="@drawable/ic_directions_car" />
++                </LinearLayout>
++
+                 <View
+                     android:layout_width="0dp"
+                     android:layout_height="0dp"
+diff --git a/app/src/main/res/navigation/nav_graph.xml b/app/src/main/res/navigation/nav_graph.xml
+index 3855345..f884dcf 100644
+--- a/app/src/main/res/navigation/nav_graph.xml
++++ b/app/src/main/res/navigation/nav_graph.xml
+@@ -8,6 +8,9 @@
+         android:id="@+id/homeFragment"
+         android:name="com.andrerinas.openheadunit.main.HomeFragment"
+         android:label="@string/app_name">
++        <action
++            android:id="@+id/action_homeFragment_to_hondaDashboardFragment"
++            app:destination="@id/hondaDashboardFragment" />
+         <action
+             android:id="@+id/action_homeFragment_to_usbListFragment"
+             app:destination="@id/usbListFragment"
+@@ -347,4 +350,8 @@
+         android:id="@+id/wifiScanSettingsFragment"
+         android:name="com.andrerinas.openheadunit.connection.wifi.scan.WifiScanSettingsFragment"
+         android:label="@string/wifi_scan_title" />
++    <fragment
++        android:id="@+id/hondaDashboardFragment"
++        android:name="com.andrerinas.openheadunit.main.HondaDashboardFragment"
++        android:label="@string/honda_dashboard_title" />
+ </navigation>
+diff --git a/app/src/main/res/values/honda_dashboard_strings.xml b/app/src/main/res/values/honda_dashboard_strings.xml
+new file mode 100644
+index 0000000..86646a5
+--- /dev/null
++++ b/app/src/main/res/values/honda_dashboard_strings.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="honda_dashboard_title">Tableau de bord Honda Jazz</string>
++    <string name="honda_dashboard_back">Retour au menu</string>
++    <string name="honda_dashboard_auto">Android Auto</string>
++    <string name="honda_dashboard_gps">GPS</string>
++    <string name="honda_dashboard_available">Disponible</string>
++    <string name="honda_dashboard_unavailable">Indisponible</string>
++    <string name="honda_dashboard_battery">Batterie tablette</string>
++    <string name="honda_dashboard_charging">En charge</string>
++    <string name="honda_dashboard_time">Heure</string>
++    <string name="honda_dashboard_speed">Vitesse GPS</string>
++</resources>
